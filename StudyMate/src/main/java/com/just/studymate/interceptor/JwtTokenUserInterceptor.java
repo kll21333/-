@@ -31,6 +31,7 @@ public class JwtTokenUserInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+        BaseContext.removeCurrentId();
         if (!(handler instanceof HandlerMethod)) {
             return true;
         }
@@ -59,6 +60,12 @@ public class JwtTokenUserInterceptor implements HandlerInterceptor {
             write401(response);
             return false;
         }
+    }
+
+    @Override
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
+                                Object handler, Exception ex) {
+        BaseContext.removeCurrentId();
     }
 
     private void write401(HttpServletResponse response) throws Exception {

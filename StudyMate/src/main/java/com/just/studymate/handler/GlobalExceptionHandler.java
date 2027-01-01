@@ -6,12 +6,18 @@ import com.just.studymate.result.Result;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 
 import java.sql.SQLIntegrityConstraintViolationException;
 
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public Result invalidRequestBody(HttpMessageNotReadableException ex) {
+        return Result.error(MessageConstant.PARAM_ERROR);
+    }
 
     @ExceptionHandler
     public Result exceptionHandler(BaseException ex) {

@@ -43,6 +43,7 @@ import feign.FeignException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
@@ -67,6 +68,7 @@ public class GenerateServiceImpl implements GenerateService {
     private DocMapper docMapper;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public ExerciseResultVO exercise(ExerciseDTO dto) {
         checkPoint(dto == null ? null : dto.getKnowledgePoint());
         int count = dto.getCount() == null ? 5 : dto.getCount();
@@ -112,6 +114,7 @@ public class GenerateServiceImpl implements GenerateService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public SummaryResultVO summary(SummaryDTO dto) {
         checkPoint(dto == null ? null : dto.getKnowledgePoint());
 
@@ -141,6 +144,7 @@ public class GenerateServiceImpl implements GenerateService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public AdviceResultVO advice(AdviceDTO dto) {
         if (dto == null || dto.getWeakPoints() == null || dto.getWeakPoints().isEmpty() || dto.getWeakPoints().size() > 10) {
             throw new ParameterErrorException(MessageConstant.PARAM_ERROR);
@@ -160,7 +164,7 @@ public class GenerateServiceImpl implements GenerateService {
         GenerateRecord record = new GenerateRecord();
         record.setUserId(BaseContext.getCurrentId());
         record.setType("advice");
-        record.setKnowledgePoint(String.join("、", dto.getWeakPoints()));
+        record.setKnowledgePoint(truncate(String.join("、", dto.getWeakPoints()), 255));
         record.setItemCount(1);
         record.setContent(JsonUtil.toJson(Map.of("advice", data.getAdvice(), "plan", data.getPlan())));
         record.setTitle(truncate(String.join("、", dto.getWeakPoints()), 50));
@@ -221,6 +225,13 @@ public class GenerateServiceImpl implements GenerateService {
         if (!"exercise".equals(record.getType())) {
             throw new ParameterErrorException(MessageConstant.PARAM_ERROR);
         }
+        Map<String, Object> content = JsonUtil.parseMap(record.getContent());
+        Object exercises = content == null ? null : content.get("exercises");
+        if (!(exercises instanceof List<?> items) || items.stream().noneMatch(item ->
+                item instanceof Map<?, ?> exercise && exercise.get("no") instanceof Number no
+                        && no.intValue() == dto.getNo())) {
+            throw new ParameterErrorException(MessageConstant.PARAM_ERROR);
+        }
 
         ExerciseFeedback feedback = new ExerciseFeedback();
         feedback.setRecordId(dto.getRecordId());
@@ -234,8 +245,9 @@ public class GenerateServiceImpl implements GenerateService {
     private <T, R> AiResult<R> call(T request, java.util.function.Function<T, AiResult<R>> invoker) {
         try {
             AiResult<R> resp = invoker.apply(request);
-            if (!resp.isSuccess() || resp.getData() == null) {
-                throw new AiServiceException(resp.getMsg() == null ? MessageConstant.GENERATE_FAILED : resp.getMsg());
+            if (resp == null || !resp.isSuccess() || resp.getData() == null) {
+                throw new AiServiceException(resp == null || resp.getMsg() == null
+                        ? MessageConstant.GENERATE_FAILED : resp.getMsg());
             }
             return resp;
         } catch (FeignException e) {
